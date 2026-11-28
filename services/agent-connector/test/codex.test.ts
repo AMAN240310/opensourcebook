@@ -211,6 +211,25 @@ test("its JSON events: the last message, token counts, a failed turn; its warnin
   assert.ok(OWN_TOOL_FEATURES.includes("shell_tool"));
 });
 
+test("a folder held by its own lock: its own tools on, its sandbox writing only in the folder, the network on, its own login", () => {
+  const args = codexArgs({ turnId: "t1", systemPrompt: "s", prompt: "p", cwd: "/jobs/j1/work", mcp: { name: "opensourcebook", url: "http://127.0.0.1:1/mcp/t1", headers: {} }, workspace: { access: "full", own: true, connectorPort: 1 } });
+  assert.equal(args[args.indexOf("-s") + 1], "workspace-write");
+  assert.ok(args.includes("sandbox_workspace_write.network_access=true"));
+  assert.ok(!args.some((a) => a.startsWith("features.")), "no tool of its own turned off");
+  assert.ok(!args.some((a) => a.includes("model_provider")), "its own login, not the connector");
+  assert.ok(args.includes('approval_policy="never"'));
+  assert.ok(codexAdapter().ownLock);
+});
+
+test("each command it runs and each file it changes is reported in one short line once done", () => {
+  const heard: string[] = [];
+  const seen = {};
+  readCodexLine(JSON.stringify({ type: "item.started", item: { type: "command_execution", command: "ls ../sources" } }), seen, (w) => heard.push(w));
+  readCodexLine(JSON.stringify({ type: "item.completed", item: { type: "command_execution", command: "ls ../sources" } }), seen, (w) => heard.push(w));
+  readCodexLine(JSON.stringify({ type: "item.completed", item: { type: "file_change", changes: [{ path: "work/fig1.png" }] } }), seen, (w) => heard.push(w));
+  assert.deepEqual(heard, ["command ls ../sources", "changed work/fig1.png"]);
+});
+
 test("codexAdapter sets high work effort and weights its efforts", () => {
   const adapter = codexAdapter();
   assert.deepEqual(adapter.defaultEfforts, { work: "high" });

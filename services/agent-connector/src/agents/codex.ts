@@ -38,6 +38,7 @@ export interface CodexOptions {
 
 export const NO_CODEX_KEY = "Its own tools in a workspace need an OpenAI API key in Open Sourcebook's connector settings (OPENSOURCEBOOK_OPENAI_API_KEY); without one it works with Open Sourcebook's tools only.";
 export const CODEX_ON_KEY = "Answers with the OpenAI API key in Open Sourcebook's connector settings, billed to that key, as Codex is not signed in.";
+export const CODEX_OWN = "Works in each piece of work's own folder with its own shell, files and web, on your own Codex login, held to that folder by Codex's own sandbox.";
 export const CODEX_FULL = "Works in each piece of work's own folder with its own shell, files and web, walled in on this Mac, on the OpenAI API key in Open Sourcebook's connector settings.";
 
 const OPENAI = "https://api.openai.com";
@@ -66,6 +67,8 @@ export function codexAdapter(options: CodexOptions = {}): AgentAdapter {
     label: "Codex",
     mark: marks.openai,
     maker: "openai",
+    // Its own sandbox, on macOS, Linux and Windows: no key and no box.
+    ownLock: { note: CODEX_OWN },
     boxing: { note: CODEX_FULL, unready, upstream: () => (options.apiKey ? { origin: options.apiOrigin ?? OPENAI, headers: { authorization: `Bearer ${options.apiKey}` }, allows: openaiAllows } : undefined) },
     signIn: `${name} login`,
     // From its own install page.
@@ -90,13 +93,15 @@ export function codexAdapter(options: CodexOptions = {}): AgentAdapter {
     },
     run(spec: TurnSpec): RunningTurn {
       const bin = where();
-      if (spec.workspace && (spec.workspace.access !== "full" || unready() || !spec.workspace.model || !spec.workspace.box)) return { done: Promise.resolve({ ok: false, problem: "error", detail: unready() ?? NO_CODEX_KEY }), kill: () => undefined };
+      // A turn held by its own lock runs on its own login; a boxed one needs the key and the box.
+      const own = spec.workspace?.access === "full" && !!spec.workspace.own;
+      if (spec.workspace && !own && (spec.workspace.access !== "full" || unready() || !spec.workspace.model || !spec.workspace.box)) return { done: Promise.resolve({ ok: false, problem: "error", detail: unready() ?? NO_CODEX_KEY }), kill: () => undefined };
       const seen: CodexFacts = {};
       let killed = false;
       let child: ReturnType<typeof run>["child"] | undefined;
       const done = (async (): Promise<TurnEnd> => {
         let command: { bin: string; args: string[]; env: NodeJS.ProcessEnv };
-        if (spec.workspace?.access === "full") command = boxedCodex(bin, codexArgs(spec), spec);
+        if (spec.workspace?.access === "full" && !own) command = boxedCodex(bin, codexArgs(spec), spec);
         else {
           // Its own login as it has it; the key only when it has none. Without either it can't answer: said at once.
           const status = await login.get(() => signedIn(bin));
@@ -105,7 +110,7 @@ export function codexAdapter(options: CodexOptions = {}): AgentAdapter {
           command = { bin, args: codexArgs(spec), env: agentEnv(process.env, onKey ? { CODEX_API_KEY: options.apiKey } : {}) };
         }
         if (killed) return { ok: false, problem: "stopped" };
-        const spawned = run(command.bin, command.args, { cwd: spec.cwd, stdin: spec.prompt, env: command.env, onLine: (line) => readCodexLine(line, seen) });
+        const spawned = run(command.bin, command.args, { cwd: spec.cwd, stdin: spec.prompt, env: command.env, onLine: (line) => readCodexLine(line, seen, spec.onOwnTool) });
         child = spawned.child;
         const { code, stderr, missing } = await spawned.exited;
         if (missing) return { ok: false, problem: "agentMissing", detail: `${bin} was not found` };
@@ -141,7 +146,8 @@ const toml = (value: string) => JSON.stringify(value);
 /** The command line for one turn. The prompt goes on stdin. */
 export function codexArgs(spec: TurnSpec): string[] {
   const headers = Object.entries(spec.mcp.headers).map(([k, v]) => `${toml(k)}=${toml(v)}`).join(",");
-  const boxed = spec.workspace?.access === "full";
+  const own = spec.workspace?.access === "full" && !!spec.workspace.own;
+  const boxed = spec.workspace?.access === "full" && !own;
   return [
     "exec",
     "--json",
@@ -151,9 +157,12 @@ export function codexArgs(spec: TurnSpec): string[] {
     "--ignore-rules",
     // In the box its own tools are on and the box is the wall (Codex's own sandbox can't nest in it). Without a box its
     // own tools are off, and its sandbox stays at its strictest besides.
+    // Held by its own lock: its sandbox lets it write only in the folder and its temporary folders, on every system it
+    // runs on, with the network on so it can fetch what a video needs (learn.chatgpt.com/docs/sandboxing, 2026-11-28).
     "-s",
-    boxed ? "danger-full-access" : "read-only",
-    ...(boxed ? [] : [...OWN_TOOL_FEATURES.flatMap((name) => ["-c", `features.${name}=false`]), "-c", 'web_search="disabled"']),
+    own ? "workspace-write" : boxed ? "danger-full-access" : "read-only",
+    ...(own ? ["-c", "sandbox_workspace_write.network_access=true"] : []),
+    ...(boxed || own ? [] : [...OWN_TOOL_FEATURES.flatMap((name) => ["-c", `features.${name}=false`]), "-c", 'web_search="disabled"']),
     "-c",
     'approval_policy="never"',
     "-C",
@@ -213,7 +222,7 @@ interface CodexFacts {
  * One line of `codex exec --json`. Lines that are not JSON (its log) are ignored, and so are items of type `error`,
  * which are its warnings (an unknown setting, a fallback); a turn fails only with `turn.failed`.
  */
-export function readCodexLine(line: string, seen: CodexFacts): void {
+export function readCodexLine(line: string, seen: CodexFacts, onOwnTool?: (what: string) => void): void {
   let event: Record<string, unknown>;
   try {
     event = JSON.parse(line) as Record<string, unknown>;
@@ -221,6 +230,13 @@ export function readCodexLine(line: string, seen: CodexFacts): void {
     return;
   }
   const item = event.item as Record<string, unknown> | undefined;
+  // Its own tools: a command it ran, files it changed, a search it made, each once it is done.
+  if (onOwnTool && event.type === "item.completed" && item) {
+    const clip = (s: string) => { const t = s.replace(/\s+/g, " ").trim(); return t.length > 160 ? `${t.slice(0, 159)}…` : t; };
+    if (item.type === "command_execution" && typeof item.command === "string") onOwnTool(`command ${clip(item.command)}`);
+    if (item.type === "file_change" && Array.isArray(item.changes)) onOwnTool(`changed ${clip((item.changes as Record<string, unknown>[]).map((c) => String(c?.path ?? "")).filter(Boolean).join(", "))}`);
+    if (item.type === "web_search" && typeof item.query === "string") onOwnTool(`web search ${clip(item.query)}`);
+  }
   if (event.type === "item.completed" && item?.type === "agent_message" && typeof item.text === "string") seen.text = item.text;
   if (event.type === "error" && typeof event.message === "string") seen.lastError = event.message;
   if (event.type === "turn.failed") {

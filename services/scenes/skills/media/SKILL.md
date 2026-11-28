@@ -18,6 +18,8 @@ Each beat's words are spoken as soon as you send them. With ElevenLabs on this c
 
 Besides drawing, a scene can show pictures. A drawing that moves often explains best; a real picture shows what a thing, place, person, artwork or document really looks like; a made picture sets a scene or shows what can't be photographed. Mix them freely: a photo with drawn marks on it, a cut-out beside a drawn diagram.
 
+When the person's own files are beside your folder (`../sources/`), start there. Their real figures, pages, slides and photos are the best pictures this video can show, and your own reader and shell open them directly: look at a page, crop a figure into your folder, keep it with `save_image from=work/FILE`. The tools below are for what the sources don't have.
+
 The picture tools in your tool list are the ones this computer can run now:
 
 - `find_images` searches open archives (Wikimedia Commons, NASA, The Met, Smithsonian, the Internet Archive, Openverse): real photos, paintings, maps, diagrams and scans that may be shown with a credit.
@@ -38,6 +40,6 @@ A kept picture is shown in any scene with `image ID asset=NAME w=… h=…` (`fr
 
 ## Your own tools, when they are on
 
-What your own tools can do in this video's own folder (your current folder, which the picture tools call `work/`) is said in your instructions, under "Your folder". With your file tools only, you can read the skills there as files and keep notes and drafts beside them. Where Open Sourcebook also walls in your shell and the web, you can read and write freely there and reach the web, but nothing else on this computer. Those are for what the tools above don't do: download a file, crop, combine or retouch pictures (ffmpeg, sips, ImageMagick, Python when installed), draw a chart or a map from real numbers with a script, trace a picture into outlines, take a dataset apart, try code before it goes into a scene program. `save_image from=work/FILE` keeps a picture you made or fetched there (say where it came from in `source`, so it is credited). Everything in the video still goes in through Open Sourcebook's tools: write_beat, sound, render, finish.
+What your own tools can do in this video's own folder (your current folder, which the picture tools call `work/`) is said in your instructions, under "Your folder". With your file tools only, you can read the skills there as files and keep notes and drafts beside them. With your shell and the web too, you can read and write freely there and reach the web, and write nowhere else on this computer. Where the person's real files are linked beside your folder (`../sources/`), they are yours to open and work on, not only what was read from them. Those are for what the tools above don't do: download a file, crop, combine or retouch pictures (ffmpeg, sips, ImageMagick, Python when installed), draw a chart or a map from real numbers with a script, trace a picture into outlines, take a dataset apart, try code before it goes into a scene program. `save_image from=work/FILE` keeps a picture you made or fetched there (say where it came from in `source`, so it is credited). Everything in the video still goes in through Open Sourcebook's tools: write_beat, sound, render, finish.
 
 The skills themselves are in `skills/` in that folder, as files.
