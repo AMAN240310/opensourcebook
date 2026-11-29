@@ -38,9 +38,9 @@ function Row({ row }: { row: SetupRow }) {
  * launcher (cli/check.ts) each time, with Check again. Where there is no launcher to ask (the web app run alone,
  * or a launcher from before this check) there is nothing to show, so it shows nothing.
  */
-export function SetupCheck() {
+export function SetupCheck({ again = 0 }: { again?: number }) {
   const client = useApi();
-  const loaded = useLoad(() => client.setupCheck(), [client]);
+  const loaded = useLoad(() => client.setupCheck(), [client, again]);
   const rows = loaded.data?.rows;
   const none = isApiError(loaded.error, "phone_unavailable") || isApiError(loaded.error, "not_found");
   if (none && !rows) return null;
