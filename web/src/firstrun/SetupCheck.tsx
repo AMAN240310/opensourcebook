@@ -7,20 +7,28 @@ import { Icon } from "../design/Icon";
 
 const MARK: Record<string, "check" | "alert" | "clock"> = { ok: "check", missing: "alert", waiting: "clock" };
 
+/**
+ * This list is shown on the agent step, and the voice is set up on the very next one, so a voice that is not set up yet
+ * is not a problem here: it is grey and says where it is done, not red with a fix to read.
+ */
+const NEXT_STEP = "Set up in the next step";
+
 function Row({ row }: { row: SetupRow }) {
+  const later = row.id === "voice" && row.state === "missing" && row.optional === true;
+  const state = later ? "waiting" : row.state;
   return (
     <li>
       <div className="fr-row">
-        <span className={`fr-mark ${row.state}`}>
-          <Icon name={MARK[row.state] ?? "clock"} />
+        <span className={`fr-mark ${state}`}>
+          <Icon name={MARK[state] ?? "clock"} />
         </span>
         <span className="fr-who">
           <b>{row.label}</b>
-          <span>{row.text}</span>
+          <span>{later ? NEXT_STEP : row.text}</span>
         </span>
-        {row.state === "missing" && row.optional && <span className="fr-opt">Optional</span>}
+        {state === "missing" && row.optional && <span className="fr-opt">Optional</span>}
       </div>
-      {row.state === "missing" && row.detail && <p className="fr-detail">{row.detail}</p>}
+      {state === "missing" && row.detail && <p className="fr-detail">{row.detail}</p>}
     </li>
   );
 }
